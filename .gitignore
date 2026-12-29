@@ -1,0 +1,32 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+*.sqlite3
+
+# Python local environments and generated files
+.venv/
+venv/
+env/
+staticfiles/
+media/
+
+# Expo / React Native dependencies and build output
+**/node_modules/
+apps/.expo/
+apps/dist/
+apps/web-build/
+apps/android/.gradle/
+apps/android/local.properties
+apps/ios/Pods/
+
+# Local logs and OS metadata
+*.log
+.DS_Store
+Thumbs.db
+
+# Local documents and legacy Django templates
+*.docx
+*.pptx
+/templates/
