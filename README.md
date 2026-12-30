@@ -143,10 +143,19 @@ The send-message request accepts `message` and an optional `language` value: `tk
 }
 ```
 
+## How the project works
+
+1. The Expo app stores the signed-in user's tokens and appearance/language preferences on the device.
+2. When a user sends a question, the app calls Django with the message, conversation ID, and selected language (`tk`, `ru`, or `en`). Protected calls include the JWT access token; the client tries the refresh endpoint when an access token expires.
+3. Django checks that the conversation belongs to the signed-in user, then calls DeepSeek using the server-side `DEEPSEEK_API_KEY`.
+4. `main/ai_service.py` supplies the assistant instructions, the requested response language, and links to Turkmenistan law pages on `bp.gov.tm`. Django stores the user message and AI response in the local database. For the first message, it also asks for a short conversation title in the selected language.
+
+**Law freshness:** the current code puts official law page URLs in the model's instructions, but Django does not download or search those pages and does not maintain a synchronized legal database. The model may not be able to open those links during a request, so answers are not guaranteed to reflect the latest amendments. Check current law text on official sources. To provide verified, up-to-date legal retrieval, the project would need an added source ingestion or search service that fetches official text and supplies it to the model with source dates.
+
 ## Development notes
 
 - Django migrations are in `main/migrations/`. Run `python manage.py migrate` after installing backend requirements.
-- `main/ai_service.py` contains the legal assistant instructions and the law references provided to the model. The assistant does not replace checking the current official law text.
+- `main/ai_service.py` contains the legal assistant instructions and the law references provided to the model.
 - `apps/constants/config.ts` reads the API base URL from `EXPO_PUBLIC_API_BASE_URL` and uses `http://10.0.2.2:8000` as the Android emulator fallback.
 - Run the Expo lint script from `apps/` with `npm run lint`.
 - For deployment, use a production Django server, HTTPS, restrictive allowed hosts and CORS origins, and a managed database. Do not use Django's development server as a public production server.
