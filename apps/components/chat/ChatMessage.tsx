@@ -1,58 +1,77 @@
-import React, { useState } from 'react';
-import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
+import { BUBBLE } from '@/constants/design';
+import { LOCALES } from '@/constants/strings';
+import { useTheme } from '@/hooks/useTheme';
 import { ChatMessage as Message } from '@/types';
-import { getPalette } from '@/constants/design';
-import { usePreferences } from '@/contexts/PreferencesContext';
 import { AnimatedButton } from '@/components/ui/AnimatedButton';
+import { BrandMark } from '@/components/ui/Ornament';
+import { MessageContent } from './MessageContent';
 
-const copyLabels = { tk: { copy: 'Göçür', copied: 'Göçürildi' }, ru: { copy: 'Копировать', copied: 'Скопировано' }, en: { copy: 'Copy', copied: 'Copied' } };
+const LAW_PORTAL = 'https://bp.gov.tm';
 
-export const ChatMessage: React.FC<{ message: Message }> = ({ message }) => {
-  const [copied, setCopied] = useState(false);
-  const isUser = message.role === 'user';
-  const { dark, language } = usePreferences();
-  const colors = getPalette(dark);
-  const copyText = copyLabels[language];
-
-  const copy = async () => {
-    await Clipboard.setStringAsync(message.content);
-    setCopied(true);
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    if (Platform.OS !== 'web') Alert.alert(copyText.copied, message.content.slice(0, 80));
-    setTimeout(() => setCopied(false), 1600);
-  };
-
+export function UserBubble({ text }: { text: string }) {
+  const { t } = useTheme();
   return (
-    <View style={[s.row, isUser ? s.userRow : s.aiRow]}>
-      {!isUser && <View style={[s.avatar, { backgroundColor: colors.primaryLight, borderColor: colors.border }]}><Ionicons name="scale-outline" size={17} color={colors.primary} /></View>}
-      <View style={[s.bubble, isUser
-        ? { backgroundColor: colors.primaryLight, borderColor: `${colors.primary}40`, borderBottomRightRadius: 6 }
-        : { backgroundColor: colors.glass, borderColor: colors.border, borderBottomLeftRadius: 6 }]}>
-        <Text selectable style={[s.text, { color: colors.text }]}>{message.content}</Text>
-        <View style={s.meta}>
-          <Text style={[s.time, { color: colors.textLight }]}>{new Date(message.timestamp).toLocaleTimeString(language === 'ru' ? 'ru-RU' : language === 'tk' ? 'tk-TM' : 'en-US', { hour: '2-digit', minute: '2-digit' })}</Text>
-          {!isUser && <AnimatedButton variant="ghost" magnetic={false} onPress={() => { void copy(); }} accessibilityLabel={copyText.copy} style={s.copy}>
-            <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={14} color={copied ? colors.success : colors.textLight} />
-            <Text style={[s.copyText, { color: copied ? colors.success : colors.textLight }]}>{copied ? copyText.copied : copyText.copy}</Text>
-          </AnimatedButton>}
-        </View>
+    <View style={s.userRow}>
+      <View accessibilityLabel={`${t.you}: ${text}`} style={[s.bubble, { backgroundColor: BUBBLE.fill }]}>
+        <Text selectable style={[s.userText, { color: BUBBLE.ink }]}>{text}</Text>
       </View>
     </View>
   );
-};
+}
+
+export function ChatMessage({ message }: { message: Message }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { colors, language, t } = useTheme();
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  if (message.role === 'user') return <UserBubble text={message.content} />;
+
+  const copy = async () => {
+    await Clipboard.setStringAsync(message.content);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setCopied(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), 1600);
+  };
+  const time = new Date(message.timestamp).toLocaleTimeString(LOCALES[language], { hour: '2-digit', minute: '2-digit' });
+
+  return (
+    <View style={s.answer}>
+      <View style={s.author}>
+        <BrandMark size={22} />
+        <Text style={[s.name, { color: colors.text }]}>{t.brand}</Text>
+        <Text style={[s.time, { color: colors.textLight }]}>{time}</Text>
+      </View>
+      <MessageContent content={message.content} />
+      <View style={s.actions}>
+        <AnimatedButton variant="soft" onPress={() => { void copy(); }} accessibilityLabel={copied ? t.copied : t.copy} style={s.action}>
+          <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={16} color={colors.textLight} />
+          <Text style={[s.actionText, { color: colors.text }]}>{copied ? t.copied : t.copy}</Text>
+        </AnimatedButton>
+        <AnimatedButton variant="soft" accessibilityRole="link" onPress={() => { void Linking.openURL(LAW_PORTAL); }} style={s.action}>
+          <Ionicons name="open-outline" size={16} color={colors.textLight} />
+          <Text style={[s.actionText, { color: colors.text }]}>{t.verify}</Text>
+        </AnimatedButton>
+      </View>
+    </View>
+  );
+}
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', marginVertical: 7, paddingHorizontal: 12, alignItems: 'flex-end', gap: 8 },
-  userRow: { justifyContent: 'flex-end' },
-  aiRow: { justifyContent: 'flex-start' },
-  avatar: { width: 34, height: 34, borderRadius: 13, justifyContent: 'center', alignItems: 'center', borderWidth: 1 },
-  bubble: { maxWidth: '84%', paddingHorizontal: 15, paddingTop: 13, paddingBottom: 9, borderRadius: 20, borderWidth: 1 },
-  text: { fontSize: 15, lineHeight: 23 },
-  meta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, minHeight: 22 },
-  time: { fontSize: 10 },
-  copy: { minHeight: 28, flexDirection: 'row', gap: 5, alignItems: 'center', paddingHorizontal: 5, paddingVertical: 3, borderRadius: 8 },
-  copyText: { fontSize: 10 },
+  userRow: { alignItems: 'flex-end', paddingVertical: 12 },
+  bubble: { maxWidth: '85%', paddingHorizontal: 16, paddingVertical: 11, borderRadius: 24, borderBottomRightRadius: 8 },
+  userText: { fontSize: 16, lineHeight: 24 },
+  answer: { paddingVertical: 12, gap: 13 },
+  author: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  name: { fontSize: 14, fontWeight: '700' },
+  time: { fontSize: 13 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 3 },
+  action: { minHeight: 38, gap: 7, paddingHorizontal: 12 },
+  actionText: { fontSize: 13, fontWeight: '500' },
 });

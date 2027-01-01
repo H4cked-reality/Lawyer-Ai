@@ -1,219 +1,180 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import Animated, { FadeIn, FadeOut, Layout, SlideInLeft, SlideOutLeft, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import React, { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { router } from 'expo-router';
+import Animated, { SlideInLeft, useReducedMotion } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
-import { ChatSession } from '@/types';
+import { RADIUS } from '@/constants/design';
+import type { Strings } from '@/constants/strings';
 import { useAuth } from '@/contexts/AuthContext';
-import { getPalette } from '@/constants/design';
+import { useTheme } from '@/hooks/useTheme';
+import { ChatSession } from '@/types';
 import { AnimatedButton } from '@/components/ui/AnimatedButton';
+import { GlassLayer } from '@/components/ui/Glass';
+import { BrandMark } from '@/components/ui/Ornament';
+import { LanguagePicker } from '@/components/ui/PreferenceControls';
 import { SkeletonRow } from '@/components/ui/Skeleton';
-import { usePreferences, Language } from '@/contexts/PreferencesContext';
 
 interface Props {
   sessions: ChatSession[];
   currentSessionId?: number;
   onSelectSession: (session: ChatSession) => void;
   onNewChat: () => void;
-  onDeleteSession: (id: number) => void | Promise<void>;
-  isVisible: boolean;
+  onDeleteSession: (id: number) => Promise<void>;
   onClose: () => void;
   permanent?: boolean;
   isLoading?: boolean;
 }
 
-const labels = {
-  tk: { close: 'Ýap', newChat: 'Täze söhbet', search: 'Söhbet gözle', recent: 'SOŇKY SÖHBETLER', preferences: 'SAZLAMALAR', themeDark: 'Garaňky tema', themeLight: 'Ýagty tema', appearance: 'Tema', delete: 'Poz', holdDelete: 'Pozmak üçin basyp saklaň', tapAgain: 'Pozmak üçin ýene basyň', retryDelete: 'Pozup bolmady. Gaýtadan synanyşyň.', noMatch: 'Gabat gelýän söhbet ýok.', empty: 'Söhbetleriňiz şu ýerde görkeziler.', account: 'Hasap', signedIn: 'Hasaba girildi', logout: 'Ulgamdan çyk', language: 'Dil' },
-  ru: { close: 'Закрыть', newChat: 'Новый разговор', search: 'Найти разговор', recent: 'НЕДАВНИЕ РАЗГОВОРЫ', preferences: 'НАСТРОЙКИ', themeDark: 'Тёмная тема', themeLight: 'Светлая тема', appearance: 'Оформление', delete: 'Удалить', holdDelete: 'Удерживайте, чтобы удалить', tapAgain: 'Нажмите ещё раз для удаления', retryDelete: 'Не удалось удалить. Попробуйте ещё раз.', noMatch: 'Разговоры не найдены.', empty: 'Здесь появятся ваши разговоры.', account: 'Аккаунт', signedIn: 'Вход выполнен', logout: 'Выйти', language: 'Язык' },
-  en: { close: 'Close', newChat: 'New conversation', search: 'Search conversations', recent: 'RECENT CONVERSATIONS', preferences: 'PREFERENCES', themeDark: 'Dark theme', themeLight: 'Light theme', appearance: 'Appearance', delete: 'Delete', holdDelete: 'Hold to delete', tapAgain: 'Tap again to delete', retryDelete: 'Delete failed. Try again.', noMatch: 'No matching conversations.', empty: 'Your conversations will appear here.', account: 'Your account', signedIn: 'Signed in', logout: 'Sign out', language: 'Language' },
-};
+/** The API names untouched conversations "New Chat" in every language. */
+export const sessionTitle = (title: string, t: Strings) => (title === 'New Chat' ? t.newChat : title);
 
-export const ChatSidebar: React.FC<Props> = ({ sessions, currentSessionId, onSelectSession, onNewChat, onDeleteSession, isVisible, onClose, permanent = false, isLoading = false }) => {
-  const { user, logout } = useAuth();
-  const { language, setLanguage, dark, setDark } = usePreferences();
+function groupByAge(sessions: ChatSession[], t: Strings) {
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  const weekAgo = midnight - 6 * 86_400_000;
+  const groups = [
+    { label: t.today, items: [] as ChatSession[] },
+    { label: t.week, items: [] as ChatSession[] },
+    { label: t.older, items: [] as ChatSession[] },
+  ];
+  for (const session of sessions) {
+    const time = new Date(session.updated_at).getTime();
+    groups[time >= midnight ? 0 : time >= weekAgo ? 1 : 2].items.push(session);
+  }
+  return groups.filter((group) => group.items.length);
+}
+
+export function ChatSidebar({ sessions, currentSessionId, onSelectSession, onNewChat, onDeleteSession, onClose, permanent = false, isLoading = false }: Props) {
+  const { user } = useAuth();
+  const { colors, t } = useTheme();
   const { width } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
-  const copy = labels[language];
-  const colors = getPalette(dark);
   const [query, setQuery] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchRef = useRef<TextInput>(null);
-  const filtered = useMemo(() => sessions.filter((session) => session.title.toLowerCase().includes(query.toLowerCase().trim())), [sessions, query]);
-
-  useEffect(() => {
-    if (!searchOpen) return;
-    const frame = requestAnimationFrame(() => searchRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [searchOpen]);
-
-  if (!isVisible && !permanent) return null;
-  const entering = reduceMotion || permanent ? undefined : SlideInLeft.springify();
-  const exiting = reduceMotion || permanent ? undefined : SlideOutLeft.springify();
+  const groups = useMemo(() => {
+    const needle = query.toLowerCase().trim();
+    return groupByAge(sessions.filter((session) => sessionTitle(session.title, t).toLowerCase().includes(needle)), t);
+  }, [sessions, query, t]);
 
   return (
-    <Animated.View entering={entering} exiting={exiting} style={[s.sidebar, permanent && s.permanent, { width: permanent ? 286 : Math.min(width * 0.88, 360), backgroundColor: colors.sidebar, borderRightColor: colors.border }]}>
-      <View style={s.top}>
-        <View style={[s.brandMark, { backgroundColor: colors.primaryLight }]}><Ionicons name="scale-outline" size={19} color={colors.primary} /></View>
-        <View style={s.brandCopy}><Text style={[s.brand, { color: colors.text }]}>Hukuk Maslahatçy</Text><Text style={[s.sub, { color: colors.textLight }]}>{language === 'tk' ? 'SÖHBEDETIŇIZIŇ TARYHY' : language === 'ru' ? 'ИСТОРИЯ РАЗГОВОРОВ' : 'YOUR CHAT HISTORY'}</Text></View>
-        {!permanent && <AnimatedButton variant="ghost" accessibilityLabel={copy.close} onPress={onClose} style={s.close}><Ionicons name="close" size={22} color={colors.text} /></AnimatedButton>}
-      </View>
+    <Animated.View
+      entering={reduceMotion || permanent ? undefined : SlideInLeft.duration(200)}
+      style={[s.sidebar, !permanent && s.drawer, { width: permanent ? 292 : Math.min(width * 0.88, 340) }]}
+    >
+      <GlassLayer radius={RADIUS.lg} dense={!permanent} />
+      <SafeAreaView edges={['top', 'bottom', 'left']} style={s.inner}>
+        <View style={s.top}>
+          <BrandMark size={30} />
+          <Text style={[s.brand, { color: colors.text }]}>{t.brand}</Text>
+          {!permanent && <AnimatedButton variant="ghost" accessibilityLabel={t.close} onPress={onClose} style={s.icon}><Ionicons name="close" size={22} color={colors.text} /></AnimatedButton>}
+        </View>
 
-      <AnimatedButton disabled={isLoading} onPress={onNewChat} style={[s.new, { backgroundColor: colors.primary }]}>
-        <Ionicons name="add" size={20} color={dark ? colors.background : '#FFFFFF'} />
-        <Text style={[s.newText, { color: dark ? colors.background : '#FFFFFF' }]}>{copy.newChat}</Text>
-      </AnimatedButton>
+        <AnimatedButton accessibilityLabel={t.newChat} onPress={onNewChat} style={s.new}>
+          <Ionicons name="add" size={20} color={colors.onPrimary} />
+          <Text style={[s.newText, { color: colors.onPrimary }]}>{t.newChat}</Text>
+        </AnimatedButton>
 
-      <Animated.View layout={reduceMotion ? undefined : Layout.springify()} style={s.recentHeader}>
-        {!searchOpen && <Text style={[s.section, { color: colors.textLight }]}>{copy.recent}</Text>}
-        {searchOpen ? (
-          <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(150)} exiting={reduceMotion ? undefined : FadeOut.duration(100)} style={[s.searchExpanded, { backgroundColor: colors.glass, borderColor: colors.border }]}>
-            <Ionicons name="search-outline" size={17} color={colors.textLight} />
-            <TextInput ref={searchRef} value={query} onChangeText={setQuery} placeholder={copy.search} placeholderTextColor={colors.textLight} style={[s.searchInput, { color: colors.text }]} accessibilityLabel={copy.search} returnKeyType="search" />
-            <AnimatedButton variant="ghost" accessibilityLabel={copy.close} onPress={() => { setQuery(''); setSearchOpen(false); }} style={s.searchClose}><Ionicons name="close" size={18} color={colors.textLight} /></AnimatedButton>
-          </Animated.View>
-        ) : (
-          <AnimatedButton variant="ghost" accessibilityLabel={copy.search} onPress={() => setSearchOpen(true)} style={[s.searchToggle, { backgroundColor: colors.glass, borderColor: colors.border }]}><Ionicons name="search-outline" size={17} color={colors.textLight} /></AnimatedButton>
-        )}
-      </Animated.View>
+        <View style={[s.search, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Ionicons name="search-outline" size={17} color={colors.textLight} />
+          <TextInput value={query} onChangeText={setQuery} placeholder={t.search} placeholderTextColor={colors.textLight} accessibilityLabel={t.search} style={[s.searchInput, { color: colors.text }]} />
+          {query ? <AnimatedButton variant="ghost" accessibilityLabel={t.close} onPress={() => setQuery('')} style={s.icon}><Ionicons name="close" size={17} color={colors.textLight} /></AnimatedButton> : null}
+        </View>
 
-      <ScrollView style={s.list} keyboardShouldPersistTaps="handled" contentContainerStyle={s.listContent}>
-        {isLoading && sessions.length === 0 ? (
-          <View accessibilityLabel="Loading conversations"><SkeletonRow compact /><SkeletonRow compact /><SkeletonRow compact /></View>
-        ) : filtered.length ? filtered.map((item) => {
-          const active = currentSessionId === item.id;
-          return (
-            <View key={item.id} style={[s.item, active && { backgroundColor: colors.primaryLight }]}>
-              <AnimatedButton magnetic={false} variant="ghost" onPress={() => onSelectSession(item)} accessibilityLabel={`Open conversation: ${item.title}`} style={s.select}>
-                <Ionicons name="chatbubble-ellipses-outline" size={18} color={active ? colors.primary : colors.textLight} />
-                <Text numberOfLines={2} style={[s.itemTitle, { color: active ? colors.text : colors.textLight, fontWeight: active ? '600' : '400' }]}>{item.title}</Text>
-              </AnimatedButton>
-              <HoldToConfirmButton title={item.title} copy={copy} color={colors.error} onConfirm={() => onDeleteSession(item.id)} />
+        <ScrollView style={s.list} keyboardShouldPersistTaps="handled" contentContainerStyle={s.listContent}>
+          {isLoading && !sessions.length ? (
+            <View accessibilityLabel={t.loading}><SkeletonRow compact /><SkeletonRow compact /><SkeletonRow compact /></View>
+          ) : groups.length ? groups.map((group) => (
+            <View key={group.label} style={s.group}>
+              <Text accessibilityRole="header" style={[s.groupLabel, { color: colors.textLight }]}>{group.label}</Text>
+              {group.items.map((item) => (
+                <SessionRow key={item.id} title={sessionTitle(item.title, t)} active={item.id === currentSessionId} onOpen={() => onSelectSession(item)} onDelete={() => onDeleteSession(item.id)} />
+              ))}
             </View>
-          );
-        }) : (
-          <Text style={[s.empty, { color: colors.textLight }]}>{query ? copy.noMatch : copy.empty}</Text>
-        )}
-      </ScrollView>
+          )) : <Text style={[s.empty, { color: colors.textLight }]}>{query ? t.noMatch : t.noChats}</Text>}
+        </ScrollView>
 
-      <Text style={[s.section, s.preferencesHeading, { color: colors.textLight }]}>{copy.preferences}</Text>
-      <View style={s.preference}>
-        <Ionicons name={dark ? 'moon-outline' : 'sunny-outline'} size={18} color={colors.primary} />
-        <Text style={[s.prefText, { color: colors.text }]}>{copy.appearance}</Text>
-        <Text style={[s.prefValue, { color: colors.textLight }]}>{dark ? copy.themeDark : copy.themeLight}</Text>
-        <Switch accessibilityLabel={copy.appearance} value={dark} onValueChange={setDark} trackColor={{ false: colors.border, true: colors.primaryLight }} thumbColor={dark ? colors.primary : colors.textLight} />
-      </View>
-      <View style={s.languages}>
-        <Ionicons name="language-outline" size={18} color={colors.primary} />
-        {(['tk', 'ru', 'en'] as Language[]).map((code) => <AnimatedButton key={code} variant="ghost" magnetic={false} accessibilityLabel={`${copy.language}: ${code.toUpperCase()}`} accessibilityState={{ selected: language === code }} onPress={() => setLanguage(code)} style={[s.lang, { borderColor: language === code ? colors.primary : colors.border, backgroundColor: language === code ? colors.primaryLight : 'transparent' }]}><Text style={[s.langText, { color: language === code ? colors.primary : colors.textLight }]}>{code.toUpperCase()}</Text></AnimatedButton>)}
-      </View>
-      <View style={[s.profile, { borderTopColor: colors.border }]}>
-        <View style={[s.avatar, { backgroundColor: colors.primaryLight }]}><Text style={[s.avatarText, { color: colors.primary }]}>{user?.username?.slice(0, 1).toUpperCase() ?? 'U'}</Text></View>
-        <View style={s.userCopy}><Text style={[s.userName, { color: colors.text }]} numberOfLines={1}>{user?.username ?? copy.account}</Text><Text style={[s.email, { color: colors.textLight }]} numberOfLines={1}>{user?.email ?? copy.signedIn}</Text></View>
-        <AnimatedButton variant="ghost" accessibilityLabel={copy.logout} onPress={() => { void logout(); }} style={s.logout}><Ionicons name="log-out-outline" size={20} color={colors.textLight} /></AnimatedButton>
-      </View>
+        <View style={[s.footer, { borderTopColor: colors.border }]}>
+          <LanguagePicker />
+          <AnimatedButton variant="ghost" accessibilityLabel={`${t.account}: ${user?.username ?? ''}`} onPress={() => { onClose(); router.push('/(tabs)/about'); }} style={s.profile}>
+            <View style={[s.avatar, { backgroundColor: colors.primaryLight }]}><Text style={[s.initial, { color: colors.primary }]}>{user?.username?.slice(0, 1).toUpperCase() ?? '?'}</Text></View>
+            <View style={s.userCopy}>
+              <Text numberOfLines={1} style={[s.userName, { color: colors.text }]}>{user?.username ?? t.account}</Text>
+              <Text style={[s.userHint, { color: colors.textLight }]}>{t.settings}</Text>
+            </View>
+            <Ionicons name="settings-outline" size={19} color={colors.textLight} />
+          </AnimatedButton>
+        </View>
+      </SafeAreaView>
     </Animated.View>
   );
-};
+}
 
-function HoldToConfirmButton({ title, copy, color, onConfirm }: { title: string; copy: (typeof labels)['en']; color: string; onConfirm: () => void | Promise<void> }) {
-  const [armed, setArmed] = useState(false);
+function SessionRow({ title, active, onOpen, onDelete }: { title: string; active: boolean; onOpen: () => void; onDelete: () => Promise<void> }) {
+  const { colors, t } = useTheme();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const progress = useSharedValue(0);
-  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const didHoldConfirm = useRef(false);
-  const confirm = async () => {
-    if (didHoldConfirm.current) return;
-    didHoldConfirm.current = true;
-    setArmed(false);
-    setFailed(false);
-    try {
-      await onConfirm();
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    } catch {
-      didHoldConfirm.current = false;
-      setFailed(true);
-      setArmed(true);
-      progress.value = withTiming(0, { duration: 120 });
-    }
-  };
-  useEffect(() => () => {
-    if (holdTimer.current) clearTimeout(holdTimer.current);
-    if (armTimer.current) clearTimeout(armTimer.current);
-  }, []);
 
-  const fill = useAnimatedStyle(() => ({ width: progress.value * 40 }));
+  const remove = async () => {
+    setBusy(true);
+    setFailed(false);
+    try { await onDelete(); }
+    catch { setFailed(true); setBusy(false); }
+  };
+
+  if (asking) {
+    return (
+      <View style={[s.ask, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+        <Text accessibilityRole="alert" style={[s.askText, { color: failed ? colors.error : colors.text }]}>{failed ? t.deleteFailed : t.deleteAsk}</Text>
+        <Text numberOfLines={1} style={[s.askTitle, { color: colors.textLight }]}>{title}</Text>
+        <View style={s.askActions}>
+          <AnimatedButton variant="soft" disabled={busy} onPress={() => { void remove(); }} style={s.askButton}><Text style={[s.askLabel, { color: colors.error }]}>{t.delete}</Text></AnimatedButton>
+          <AnimatedButton variant="ghost" disabled={busy} onPress={() => { setAsking(false); setFailed(false); }} style={s.askButton}><Text style={[s.askLabel, { color: colors.text }]}>{t.cancel}</Text></AnimatedButton>
+        </View>
+      </View>
+    );
+  }
+
   return (
-    <AnimatedButton
-      variant="ghost"
-      magnetic={false}
-      accessibilityLabel={`${copy.delete}: ${title}`}
-      accessibilityHint={failed ? copy.retryDelete : armed ? copy.tapAgain : copy.holdDelete}
-      onPressIn={() => {
-        didHoldConfirm.current = false;
-        setFailed(false);
-        progress.value = withTiming(1, { duration: 850 });
-        holdTimer.current = setTimeout(() => { void confirm(); }, 850);
-      }}
-      onPressOut={() => {
-        if (holdTimer.current) clearTimeout(holdTimer.current);
-        if (!didHoldConfirm.current) progress.value = withTiming(0, { duration: 150 });
-      }}
-      onPress={() => {
-        if (didHoldConfirm.current) return;
-        if (armed) {
-          if (armTimer.current) clearTimeout(armTimer.current);
-          void confirm();
-          return;
-        }
-        setArmed(true);
-        armTimer.current = setTimeout(() => setArmed(false), 3500);
-      }}
-      style={[s.delete, { borderColor: armed ? `${color}55` : 'transparent', backgroundColor: armed ? `${color}12` : 'transparent' }]}
-    >
-      <Animated.View pointerEvents="none" style={[s.deleteFill, { backgroundColor: `${color}22` }, fill]} />
-      <Ionicons name={armed || failed ? 'alert-circle-outline' : 'trash-outline'} size={17} color={color} />
-    </AnimatedButton>
+    <View style={[s.item, active && { backgroundColor: colors.primaryLight }]}>
+      <AnimatedButton variant="ghost" onPress={onOpen} accessibilityLabel={`${t.openChat}: ${title}`} accessibilityState={{ selected: active }} style={s.open}>
+        <Text numberOfLines={1} style={[s.itemTitle, { color: colors.text }, active && s.itemActive]}>{title}</Text>
+      </AnimatedButton>
+      <AnimatedButton variant="ghost" accessibilityLabel={`${t.delete}: ${title}`} onPress={() => setAsking(true)} style={s.icon}><Ionicons name="trash-outline" size={17} color={colors.textLight} /></AnimatedButton>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  sidebar: { position: 'absolute', top: 0, left: 0, bottom: 0, backgroundColor: '#101827', zIndex: 1000, padding: 19, paddingTop: Platform.OS === 'web' ? 23 : 42, borderRightWidth: 1 },
-  permanent: { position: 'relative', top: undefined, left: undefined, bottom: undefined, zIndex: 1, paddingTop: 24 },
-  top: { flexDirection: 'row', gap: 11, alignItems: 'center', marginBottom: 20 },
-  brandMark: { width: 42, height: 42, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  brandCopy: { flex: 1 },
-  brand: { fontWeight: '700', fontSize: 16 },
-  sub: { fontSize: 8, letterSpacing: 1.15, marginTop: 3 },
-  close: { width: 42, minHeight: 42, borderRadius: 13 },
-  new: { gap: 8, borderRadius: 15, minHeight: 48 },
-  newText: { fontWeight: '700' },
-  recentHeader: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 17 },
-  section: { fontSize: 9, letterSpacing: 1.25, fontWeight: '800' },
-  searchToggle: { width: 42, minHeight: 38, borderRadius: 12, borderWidth: 1 },
-  searchExpanded: { flex: 1, height: 42, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 11, borderWidth: 1, borderRadius: 13 },
-  searchInput: { flex: 1, minWidth: 0, height: 40, fontSize: 13, outlineStyle: 'none' as never },
-  searchClose: { width: 36, minHeight: 36, borderRadius: 10 },
-  list: { flex: 1, minHeight: 80 },
-  listContent: { paddingTop: 5, paddingBottom: 6 },
-  item: { flexDirection: 'row', alignItems: 'center', minHeight: 46, borderRadius: 13, marginBottom: 4 },
-  select: { flex: 1, minWidth: 0, flexDirection: 'row', justifyContent: 'flex-start', gap: 10, paddingHorizontal: 10, paddingVertical: 9, minHeight: 44, borderRadius: 13 },
-  itemTitle: { flex: 1, fontSize: 13, lineHeight: 18, textAlign: 'left' },
-  delete: { position: 'relative', overflow: 'hidden', width: 40, minHeight: 40, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  deleteFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
-  empty: { fontSize: 12, lineHeight: 19, padding: 10 },
-  preferencesHeading: { marginTop: 16, marginBottom: 7 },
-  preference: { justifyContent: 'flex-start', gap: 10, minHeight: 42, borderRadius: 11, paddingHorizontal: 2 },
-  prefText: { fontSize: 12, flex: 1, textAlign: 'left' },
-  prefValue: { fontSize: 10 },
-  languages: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 6 },
-  lang: { minHeight: 34, minWidth: 40, borderWidth: 1, borderRadius: 9, paddingHorizontal: 9 },
-  langText: { fontSize: 10, fontWeight: '700' },
-  profile: { flexDirection: 'row', gap: 9, alignItems: 'center', paddingTop: 13, borderTopWidth: 1, marginTop: 12 },
-  avatar: { width: 38, height: 38, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontWeight: '800', fontSize: 15 },
+  sidebar: { margin: 12, marginRight: 0 },
+  drawer: { position: 'absolute', top: 0, left: 0, bottom: 0, zIndex: 1000 },
+  inner: { flex: 1, paddingHorizontal: 14, paddingTop: 16, paddingBottom: 10 },
+  top: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 4, marginBottom: 14 },
+  brand: { flex: 1, fontSize: 16, fontWeight: '700' },
+  icon: { width: 44 },
+  new: { gap: 7 },
+  newText: { fontSize: 15, fontWeight: '600' },
+  search: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, marginTop: 10, borderWidth: 1, borderRadius: RADIUS.pill },
+  searchInput: { flex: 1, minWidth: 0, height: 42, fontSize: 15, outlineStyle: 'none' as never },
+  list: { flex: 1, marginTop: 8 },
+  listContent: { paddingBottom: 12 },
+  group: { marginTop: 12 },
+  groupLabel: { fontSize: 13, fontWeight: '600', paddingHorizontal: 10, marginBottom: 4 },
+  item: { flexDirection: 'row', alignItems: 'center', borderRadius: RADIUS.md },
+  open: { flex: 1, minWidth: 0, justifyContent: 'flex-start', paddingHorizontal: 10 },
+  itemTitle: { flex: 1, fontSize: 15 },
+  itemActive: { fontWeight: '600' },
+  ask: { borderWidth: 1, borderRadius: RADIUS.md, padding: 10, marginVertical: 3 },
+  askText: { fontSize: 14, fontWeight: '600' },
+  askTitle: { fontSize: 13, marginTop: 2 },
+  askActions: { flexDirection: 'row', gap: 6, marginTop: 8 },
+  askButton: { flex: 1 },
+  askLabel: { fontSize: 14, fontWeight: '600' },
+  empty: { fontSize: 14, lineHeight: 21, padding: 10, marginTop: 8 },
+  footer: { borderTopWidth: 1, paddingTop: 12, gap: 8 },
+  profile: { gap: 10, paddingHorizontal: 6, paddingVertical: 6 },
+  avatar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  initial: { fontSize: 15, fontWeight: '700' },
   userCopy: { flex: 1, minWidth: 0 },
-  userName: { fontWeight: '600', fontSize: 13 },
-  email: { fontSize: 11, marginTop: 3 },
-  logout: { width: 40, minHeight: 40, borderRadius: 12 },
+  userName: { fontSize: 14, fontWeight: '600' },
+  userHint: { fontSize: 13, marginTop: 1 },
 });

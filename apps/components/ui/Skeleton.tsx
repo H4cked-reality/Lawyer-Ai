@@ -1,10 +1,10 @@
 import React, { useEffect } from 'react';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
-import { usePreferences } from '@/contexts/PreferencesContext';
+import { useTheme } from '@/hooks/useTheme';
 
 export function SkeletonBlock({ style }: { style?: StyleProp<ViewStyle> }) {
-  const { dark } = usePreferences();
+  const { colors } = useTheme();
   const reduceMotion = useReducedMotion();
   const progress = useSharedValue(0.35);
   useEffect(() => {
@@ -16,7 +16,7 @@ export function SkeletonBlock({ style }: { style?: StyleProp<ViewStyle> }) {
   }, [progress, reduceMotion]);
 
   const animatedStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
-  return <Animated.View accessibilityLabel="Loading" style={[s.block, { backgroundColor: dark ? '#29364A' : '#DDE4EC' }, style, animatedStyle]} />;
+  return <Animated.View aria-hidden style={[s.block, { backgroundColor: colors.border }, style, animatedStyle]} />;
 }
 
 export function SkeletonRow({ compact = false }: { compact?: boolean }) {
@@ -32,7 +32,7 @@ export function SkeletonRow({ compact = false }: { compact?: boolean }) {
 }
 
 const s = StyleSheet.create({
-  block: { backgroundColor: '#29364A', borderRadius: 9 },
+  block: { borderRadius: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, paddingHorizontal: 10, marginBottom: 7 },
   icon: { width: 34, height: 34, borderRadius: 12 },
   copy: { flex: 1, gap: 7 },

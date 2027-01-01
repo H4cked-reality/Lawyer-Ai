@@ -1,50 +1,92 @@
-import React from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInUp, useReducedMotion } from 'react-native-reanimated';
-import { AppBackground } from '@/components/ui/AppBackground';
+import { router } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { RADIUS } from '@/constants/design';
 import { AnimatedButton } from '@/components/ui/AnimatedButton';
+import { AppBackground } from '@/components/ui/AppBackground';
+import { GlassLayer } from '@/components/ui/Glass';
+import { LanguagePicker, ThemePicker } from '@/components/ui/PreferenceControls';
 import { useAuth } from '@/contexts/AuthContext';
-import { usePreferences } from '@/contexts/PreferencesContext';
-import { getPalette } from '@/constants/design';
+import { useTheme } from '@/hooks/useTheme';
 
 export default function AccountScreen() {
   const { user, logout } = useAuth();
-  const { dark } = usePreferences();
-  const colors = getPalette(dark);
-  const reduceMotion = useReducedMotion();
-  const enter = reduceMotion ? undefined : FadeInUp.duration(320);
-  const cardStyle = [s.card, { backgroundColor: colors.glass, borderColor: colors.border }];
-  return <AppBackground><ScrollView contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
-    <Animated.View entering={enter}><Text style={[s.eyebrow, { color: colors.primary }]}>YOUR SPACE</Text><Text style={[s.title, { color: colors.text }]}>Account</Text><Text style={[s.subtitle, { color: colors.textLight }]}>Manage your profile and understand how Hukuk Maslahatçy works.</Text></Animated.View>
-    <Animated.View entering={reduceMotion ? undefined : FadeInUp.delay(50).duration(320)} style={[s.profile, { backgroundColor: colors.glass, borderColor: colors.border }]}><View style={[s.avatar, { backgroundColor: colors.primaryLight }]}><Text style={[s.initial, { color: colors.primary }]}>{user?.username?.slice(0, 1).toUpperCase() ?? 'U'}</Text></View><View style={{ flex: 1 }}><Text style={[s.name, { color: colors.text }]}>{user?.username ?? 'Account'}</Text><Text style={[s.email, { color: colors.textLight }]}>{user?.email ?? ''}</Text></View><Ionicons name="shield-checkmark-outline" size={21} color={colors.success} /></Animated.View>
-    <Text style={[s.section, { color: colors.textLight }]}>ABOUT YOUR ASSISTANT</Text>
-    <Animated.View entering={reduceMotion ? undefined : FadeInUp.delay(100).duration(320)} style={cardStyle}><View style={[s.icon, { backgroundColor: colors.primaryLight }]}><Ionicons name="sparkles-outline" size={21} color={colors.primary} /></View><View style={{ flex: 1 }}><Text style={[s.cardTitle, { color: colors.text }]}>Turkmenistan legal guidance</Text><Text style={[s.cardCopy, { color: colors.textLight }]}>Ask questions, keep conversations, and explore common legal topics in one place.</Text></View></Animated.View>
-    <Animated.View entering={reduceMotion ? undefined : FadeInUp.delay(150).duration(320)} style={cardStyle}><View style={[s.icon, { backgroundColor: colors.primaryLight }]}><Ionicons name="lock-closed-outline" size={21} color={colors.primary} /></View><View style={{ flex: 1 }}><Text style={[s.cardTitle, { color: colors.text }]}>Your conversations</Text><Text style={[s.cardCopy, { color: colors.textLight }]}>Your chat history is linked to your account. Sign out on shared devices when you finish.</Text></View></Animated.View>
-    <View style={[s.notice, { backgroundColor: dark ? 'rgba(217,164,65,.08)' : 'rgba(150,107,18,.08)', borderColor: dark ? 'rgba(217,164,65,.2)' : 'rgba(150,107,18,.2)' }]}><Ionicons name="warning-outline" size={20} color={colors.warning} /><Text style={[s.noticeText, { color: colors.textLight }]}>AI answers can be incomplete or outdated. Verify legal details with current official sources or a qualified lawyer.</Text></View>
-    <AnimatedButton variant="soft" onPress={() => Alert.alert('Sign out?', 'You can sign back in any time.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: () => { void logout(); } }])} style={[s.logout, { borderColor: `${colors.error}40`, backgroundColor: `${colors.error}12` }]}><Ionicons name="log-out-outline" size={19} color={colors.error} /><Text style={[s.logoutText, { color: colors.error }]}>Sign out</Text></AnimatedButton>
-    <Text style={[s.footer, { color: colors.textLight }]}>Hukuk Maslahatçy · Legal information assistant</Text>
-  </ScrollView></AppBackground>;
+  const { colors, t } = useTheme();
+  const [asking, setAsking] = useState(false);
+  const text = { color: colors.text };
+  const muted = { color: colors.textLight };
+  const line = { borderTopColor: colors.border };
+
+  return (
+    <AppBackground>
+      <SafeAreaView style={s.fill}>
+        <ScrollView contentContainerStyle={s.page}>
+          <AnimatedButton variant="ghost" accessibilityLabel={t.back} onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))} style={s.back}>
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
+            <Text style={[s.backText, text]}>{t.back}</Text>
+          </AnimatedButton>
+
+          <View style={s.profile}>
+            <View style={[s.avatar, { backgroundColor: colors.primaryLight }]}><Text style={[s.initial, { color: colors.primary }]}>{user?.username?.slice(0, 1).toUpperCase() ?? '?'}</Text></View>
+            <View style={s.fill}>
+              <Text accessibilityRole="header" numberOfLines={1} style={[s.name, text]}>{user?.username ?? t.account}</Text>
+              <Text numberOfLines={1} style={[s.email, muted]}>{user?.email ?? ''}</Text>
+            </View>
+          </View>
+
+          <Text accessibilityRole="header" style={[s.section, text]}>{t.settings}</Text>
+          <View style={s.group}>
+            <GlassLayer radius={RADIUS.lg} />
+            <View style={s.row}><Text style={[s.label, text]}>{t.language}</Text><LanguagePicker /></View>
+            <View style={[s.row, s.divided, line]}><Text style={[s.label, text]}>{t.appearance}</Text><ThemePicker /></View>
+          </View>
+
+          <Text accessibilityRole="header" style={[s.section, text]}>{t.about}</Text>
+          <View style={s.group}>
+            <GlassLayer radius={RADIUS.lg} />
+            <View style={s.info}><Text style={[s.infoTitle, text]}>{t.aboutAnswersTitle}</Text><Text style={[s.infoText, muted]}>{t.aboutAnswers}</Text></View>
+            <View style={[s.info, s.divided, line]}><Text style={[s.infoTitle, text]}>{t.aboutChatsTitle}</Text><Text style={[s.infoText, muted]}>{t.aboutChats}</Text></View>
+          </View>
+
+          {asking ? (
+            <View style={s.signOut}>
+              <Text accessibilityRole="alert" style={[s.label, text]}>{t.signOutAsk}</Text>
+              <View style={s.actions}>
+                <AnimatedButton variant="soft" onPress={() => { void logout(); }} style={s.action}><Text style={[s.actionText, { color: colors.error }]}>{t.signOut}</Text></AnimatedButton>
+                <AnimatedButton variant="ghost" label={t.cancel} onPress={() => setAsking(false)} style={s.action} />
+              </View>
+            </View>
+          ) : (
+            <AnimatedButton variant="soft" onPress={() => setAsking(true)} style={[s.action, s.signOut]}><Text style={[s.actionText, { color: colors.error }]}>{t.signOut}</Text></AnimatedButton>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </AppBackground>
+  );
 }
 
 const s = StyleSheet.create({
-  page: { padding: 24, paddingTop: 32, paddingBottom: 38, gap: 13 },
-  eyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 2 },
-  title: { fontSize: 32, fontWeight: '800', marginTop: 8 },
-  subtitle: { fontSize: 14, lineHeight: 22, marginTop: 8, marginBottom: 6 },
-  profile: { flexDirection: 'row', alignItems: 'center', gap: 13, padding: 16, borderRadius: 20, borderWidth: 1 },
-  avatar: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  initial: { fontWeight: '800', fontSize: 22 },
-  name: { fontWeight: '700', fontSize: 16 },
-  email: { fontSize: 12, marginTop: 4 },
-  section: { fontSize: 9, fontWeight: '800', letterSpacing: 1.7, marginTop: 11 },
-  card: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 15, borderRadius: 18, borderWidth: 1 },
-  icon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  cardTitle: { fontSize: 14, fontWeight: '700', marginTop: 2 },
-  cardCopy: { fontSize: 12, lineHeight: 18, marginTop: 5 },
-  notice: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 14, borderRadius: 16, borderWidth: 1, marginTop: 2 },
-  noticeText: { flex: 1, fontSize: 12, lineHeight: 19 },
-  logout: { justifyContent: 'center', gap: 9, marginTop: 8 },
-  logoutText: { fontWeight: '700', fontSize: 14 },
-  footer: { textAlign: 'center', fontSize: 10, marginTop: 10 },
+  fill: { flex: 1, minWidth: 0 },
+  page: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 40 },
+  back: { alignSelf: 'flex-start', gap: 8, paddingHorizontal: 10, marginLeft: -10 },
+  backText: { fontSize: 15, fontWeight: '500' },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: 15, marginTop: 20 },
+  avatar: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
+  initial: { fontSize: 25, fontWeight: '700' },
+  name: { fontSize: 25, lineHeight: 31, fontWeight: '700' },
+  email: { fontSize: 15, marginTop: 2 },
+  section: { fontSize: 18, fontWeight: '700', marginTop: 36, marginBottom: 12 },
+  group: { paddingHorizontal: 18, paddingVertical: 4 },
+  divided: { borderTopWidth: 1 },
+  row: { minHeight: 64, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 10 },
+  label: { fontSize: 16 },
+  info: { gap: 5, paddingVertical: 15 },
+  infoTitle: { fontSize: 16, fontWeight: '600' },
+  infoText: { fontSize: 15, lineHeight: 23 },
+  signOut: { alignSelf: 'flex-start', marginTop: 28, gap: 12 },
+  actions: { flexDirection: 'row', gap: 8 },
+  action: { paddingHorizontal: 18 },
+  actionText: { fontSize: 15, fontWeight: '600' },
 });

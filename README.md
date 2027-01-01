@@ -14,6 +14,24 @@ AI answers are informational and can be incomplete or out of date. Check importa
 - Use the responsive Expo client on web, Android, and iOS.
 - Configure DeepSeek as the AI provider through environment variables.
 
+## Design
+
+The interface uses translucent, glass-style surfaces over a green backdrop, in light and dark appearance. The login scene changes with the theme: an eight-pointed Turkmen star is the sun by day and becomes a crescent moon at night.
+
+| | Light | Dark |
+| --- | --- | --- |
+| **Login** | ![Login screen on desktop, light appearance](docs/screenshots/login-desktop-light.png) | ![Login screen on desktop, dark appearance](docs/screenshots/login-desktop-dark.png) |
+| **Home** | ![Home screen on desktop, light appearance](docs/screenshots/home-desktop-light.png) | ![Home screen on desktop, dark appearance](docs/screenshots/home-desktop-dark.png) |
+| **Conversation** | ![Conversation screen on desktop, light appearance](docs/screenshots/chat-desktop-light.png) | ![Conversation screen on desktop, dark appearance](docs/screenshots/chat-desktop-dark.png) |
+
+### On a phone
+
+| Login, light | Login, dark | Home, light | Conversation, dark |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/login-phone-light.png" alt="Login screen on a phone, light appearance" width="200"> | <img src="docs/screenshots/login-phone-dark.png" alt="Login screen on a phone, dark appearance" width="200"> | <img src="docs/screenshots/home-phone-light.png" alt="Home screen on a phone, light appearance" width="200"> | <img src="docs/screenshots/chat-phone-dark.png" alt="Conversation screen on a phone, dark appearance" width="200"> |
+
+The screenshots come from the web build, and the conversation shows a sample answer. Blur can look different on Android and iOS.
+
 ## Project layout
 
 ```text
@@ -23,6 +41,7 @@ AI answers are informational and can be incomplete or out of date. Check importa
 │   ├── components/        # Chat, navigation, and UI components
 │   ├── contexts/          # Authentication and saved preferences
 │   └── services/          # Django API client and endpoint calls
+├── docs/screenshots/      # Images used in this README
 ├── lawyer_ai/             # Django project settings and root URLs
 ├── main/                  # API views, models, serializers, and AI service
 ├── static/                # App animation and image assets
@@ -156,6 +175,7 @@ The send-message request accepts `message` and an optional `language` value: `tk
 
 - Django migrations are in `main/migrations/`. Run `python manage.py migrate` after installing backend requirements.
 - `main/ai_service.py` contains the legal assistant instructions and the law references provided to the model.
+- `apps/constants/design.ts` holds the colors and glass settings, and `apps/constants/strings.ts` holds the Turkmen, Russian, and English interface text.
 - `apps/constants/config.ts` reads the API base URL from `EXPO_PUBLIC_API_BASE_URL` and uses `http://10.0.2.2:8000` as the Android emulator fallback.
 - Run the Expo lint script from `apps/` with `npm run lint`.
 - For deployment, use a production Django server, HTTPS, restrictive allowed hosts and CORS origins, and a managed database. Do not use Django's development server as a public production server.
