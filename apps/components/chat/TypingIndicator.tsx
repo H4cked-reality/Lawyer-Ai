@@ -1,43 +1,31 @@
 import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { cancelAnimation, Easing, SharedValue, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
-import { getPalette } from '@/constants/design';
-import { usePreferences } from '@/contexts/PreferencesContext';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { useTheme } from '@/hooks/useTheme';
+import { BrandMark } from '@/components/ui/Ornament';
 
-function TypingDot({ value, reduceMotion, color }: { value: SharedValue<number>; reduceMotion: boolean; color: string }) {
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: reduceMotion ? 0 : -value.value * 5 }], opacity: 0.55 + value.value * 0.45 }));
-  return <Animated.View style={[s.dot, { backgroundColor: color }, style]} />;
-}
-
-export const TypingIndicator = () => {
-  const dot1 = useSharedValue(0);
-  const dot2 = useSharedValue(0);
-  const dot3 = useSharedValue(0);
+/** The brand star turns while the answer is being written. */
+export function TypingIndicator() {
+  const turn = useSharedValue(0);
   const reduceMotion = useReducedMotion();
-  const { dark, language } = usePreferences();
-  const colors = getPalette(dark);
+  const { colors, t } = useTheme();
 
   useEffect(() => {
     if (reduceMotion) return;
-    const dots = [dot1, dot2, dot3];
-    const timers = dots.map((value, index) => setTimeout(() => {
-      value.value = withRepeat(withSequence(
-        withTiming(1, { duration: 310, easing: Easing.inOut(Easing.ease) }),
-        withTiming(0, { duration: 310, easing: Easing.inOut(Easing.ease) }),
-      ), -1, false);
-    }, index * 140));
-    return () => { timers.forEach((timer) => clearTimeout(timer)); dots.forEach((dot) => cancelAnimation(dot)); };
-  }, [dot1, dot2, dot3, reduceMotion]);
+    turn.value = withRepeat(withTiming(1, { duration: 2400, easing: Easing.linear }), -1, false);
+    return () => cancelAnimation(turn);
+  }, [turn, reduceMotion]);
 
-  const thinking = language === 'tk' ? 'Taýýarlanýar' : language === 'ru' ? 'Готовлю ответ' : 'Preparing an answer';
-  return <View style={[s.container, { borderColor: colors.border, backgroundColor: colors.glass }]} accessibilityRole="progressbar" accessibilityLabel={thinking}>
-    {[dot1, dot2, dot3].map((dot, index) => <TypingDot key={index} value={dot} reduceMotion={reduceMotion} color={colors.primary} />)}
-    <Text style={[s.label, { color: colors.textLight }]}>{thinking}</Text>
-  </View>;
-};
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 90}deg` }] }));
+  return (
+    <View style={s.row} accessibilityRole="progressbar" accessibilityLabel={t.thinking}>
+      <Animated.View style={style}><BrandMark size={22} /></Animated.View>
+      <Text style={[s.label, { color: colors.textLight }]}>{t.thinking}…</Text>
+    </View>
+  );
+}
 
 const s = StyleSheet.create({
-  container: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', paddingHorizontal: 13, paddingVertical: 10, gap: 7, borderWidth: 1, borderRadius: 16, marginHorizontal: 14, marginBottom: 5 },
-  dot: { width: 7, height: 7, borderRadius: 4 },
-  label: { fontSize: 11, marginLeft: 3 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14 },
+  label: { fontSize: 15 },
 });

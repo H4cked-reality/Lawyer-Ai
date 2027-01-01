@@ -33,6 +33,8 @@ api.interceptors.response.use(
       originalRequest._retry = true;
       try {
         const refreshToken = await AsyncStorage.getItem('refresh_token');
+        // Not signed in (for example a wrong password): keep the original error.
+        if (!refreshToken) return Promise.reject(error);
         const response = await axios.post(`${API_BASE_URL}/api/token/refresh/`, {
           refresh: refreshToken,
         });

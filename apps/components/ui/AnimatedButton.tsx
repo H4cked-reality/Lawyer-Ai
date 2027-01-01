@@ -1,121 +1,58 @@
 import React, { useState } from 'react';
-import {
-  LayoutChangeEvent,
-  Platform,
-  Pressable,
-  PressableProps,
-  StyleProp,
-  StyleSheet,
-  Text,
-  ViewStyle,
-} from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
-import { usePreferences } from '@/contexts/PreferencesContext';
-import { getPalette } from '@/constants/design';
+import { Pressable, PressableProps, StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { RADIUS } from '@/constants/design';
+import { useTheme } from '@/hooks/useTheme';
 
-type Props = PressableProps & {
+type Props = Omit<PressableProps, 'style'> & {
   label?: string;
   variant?: 'primary' | 'soft' | 'ghost';
   style?: StyleProp<ViewStyle>;
-  magnetic?: boolean;
 };
 
 const MotionPressable = Animated.createAnimatedComponent(Pressable);
 
-export function AnimatedButton({
-  label,
-  children,
-  variant = 'primary',
-  style,
-  magnetic = variant === 'primary',
-  onPressIn,
-  onPressOut,
-  onPointerMove,
-  onPointerLeave,
-  onHoverIn,
-  onHoverOut,
-  onLayout,
-  disabled,
-  ...props
-}: Props) {
-  const { dark } = usePreferences();
-  const colors = getPalette(dark);
+export function AnimatedButton({ label, children, variant = 'primary', style, onPressIn, onPressOut, onHoverIn, onHoverOut, disabled, ...props }: Props) {
+  const { colors } = useTheme();
   const reduceMotion = useReducedMotion();
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [hovered, setHovered] = useState(false);
   const scale = useSharedValue(1);
-  const x = useSharedValue(0);
-  const y = useSharedValue(0);
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: x.value }, { translateY: y.value }, { scale: scale.value }],
-  }));
-
-  const handleLayout = (event: LayoutChangeEvent) => {
-    setSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height });
-    onLayout?.(event);
-  };
-
-  const handlePointerMove: NonNullable<PressableProps['onPointerMove']> = (event) => {
-    onPointerMove?.(event);
-    if (!magnetic || Platform.OS !== 'web' || reduceMotion || disabled || event.nativeEvent.pointerType !== 'mouse') return;
-    const { offsetX, offsetY } = event.nativeEvent;
-    x.value = withSpring(Math.max(-7, Math.min(7, (offsetX - size.width / 2) * 0.16)));
-    y.value = withSpring(Math.max(-6, Math.min(6, (offsetY - size.height / 2) * 0.18)));
-  };
-
-  const handlePointerLeave: NonNullable<PressableProps['onPointerLeave']> = (event) => {
-    x.value = withSpring(0);
-    y.value = withSpring(0);
-    onPointerLeave?.(event);
-  };
-
-  const foreground = variant === 'primary' ? (dark ? colors.background : '#FFFFFF') : colors.text;
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const showHover = hovered && !disabled;
 
   return (
     <MotionPressable
       {...props}
       accessibilityRole={props.accessibilityRole ?? 'button'}
       disabled={disabled}
-      onLayout={handleLayout}
-      onPointerMove={handlePointerMove}
-      onPointerLeave={handlePointerLeave}
-      onHoverIn={(event) => {
-        if (!reduceMotion && !disabled) scale.value = withSpring(1.025);
-        onHoverIn?.(event);
-      }}
-      onHoverOut={(event) => {
-        scale.value = withSpring(1);
-        onHoverOut?.(event);
-      }}
+      onHoverIn={(event) => { setHovered(true); onHoverIn?.(event); }}
+      onHoverOut={(event) => { setHovered(false); onHoverOut?.(event); }}
       onPressIn={(event) => {
-        if (!reduceMotion && !disabled) scale.value = withSpring(0.94);
+        if (!reduceMotion) scale.value = withTiming(0.98, { duration: 80 });
         onPressIn?.(event);
       }}
       onPressOut={(event) => {
-        scale.value = withSpring(1);
+        scale.value = withTiming(1, { duration: 120 });
         onPressOut?.(event);
       }}
       style={[
         s.base,
-        variant === 'primary' && { backgroundColor: colors.primary },
-        variant === 'soft' && { backgroundColor: colors.primaryLight, borderColor: colors.border, borderWidth: 1 },
-        variant === 'ghost' && s.ghost,
-        disabled && { opacity: 0.58 },
+        variant === 'primary' && { backgroundColor: colors.primary, boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.35), 0 6px 16px rgba(8,62,44,0.18)' },
+        variant === 'soft' && { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
         style,
+        showHover && (variant === 'primary' ? s.primaryHover : { backgroundColor: colors.primaryLight }),
+        disabled && s.disabled,
         animatedStyle,
       ]}
     >
-      {children ?? <Text style={[s.label, { color: foreground }]}>{label}</Text>}
+      {children ?? <Text style={[s.label, { color: variant === 'primary' ? colors.onPrimary : colors.text }]}>{label}</Text>}
     </MotionPressable>
   );
 }
 
 const s = StyleSheet.create({
-  base: { minHeight: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row' },
-  ghost: { backgroundColor: 'transparent' },
-  label: { fontWeight: '700', fontSize: 15 },
+  base: { minHeight: 44, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row' },
+  primaryHover: { opacity: 0.9 },
+  disabled: { opacity: 0.5 },
+  label: { fontWeight: '600', fontSize: 15 },
 });

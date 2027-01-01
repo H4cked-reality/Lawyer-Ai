@@ -41,11 +41,11 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, currentSessi
     const active = currentSessionId === item.id;
     const armed = armedId === item.id;
     return <Animated.View entering={reduceMotion ? undefined : FadeInUp.delay(Math.min(index * 25, 150)).duration(200)} style={[s.item, { backgroundColor: active ? colors.primaryLight : colors.glass, borderColor: colors.border }]}>
-      <AnimatedButton variant="ghost" magnetic={false} onPress={() => onSelectSession(item)} accessibilityLabel={`Open conversation: ${item.title}`} style={s.select}>
+      <AnimatedButton variant="ghost" onPress={() => onSelectSession(item)} accessibilityLabel={`Open conversation: ${item.title}`} style={s.select}>
         <Ionicons name="chatbubble-ellipses-outline" size={19} color={active ? colors.primary : colors.textLight} />
         <View style={s.info}><Text style={[s.title, { color: colors.text, fontWeight: active ? '700' : '500' }]} numberOfLines={1}>{item.title}</Text><Text style={[s.date, { color: colors.textLight }]}>{format(new Date(item.updated_at), 'MMM d, yyyy · h:mm a')}</Text></View>
       </AnimatedButton>
-      <AnimatedButton variant="ghost" magnetic={false} accessibilityLabel={`${deleteLabel}: ${item.title}`} accessibilityHint={armed ? holdHint : `${holdHint}. Tap again to confirm.`} onPress={() => deleteOnTap(item)} onLongPress={() => { if (armTimer.current) clearTimeout(armTimer.current); setArmedId(null); onDeleteSession(item.id); }} delayLongPress={850} style={[s.delete, armed && { backgroundColor: `${colors.error}14` }]}>
+      <AnimatedButton variant="ghost" accessibilityLabel={`${deleteLabel}: ${item.title}`} accessibilityHint={armed ? holdHint : `${holdHint}. Tap again to confirm.`} onPress={() => deleteOnTap(item)} onLongPress={() => { if (armTimer.current) clearTimeout(armTimer.current); setArmedId(null); onDeleteSession(item.id); }} delayLongPress={850} style={[s.delete, armed && { backgroundColor: `${colors.error}14` }]}>
         <Ionicons name={armed ? 'alert-circle-outline' : 'trash-outline'} size={17} color={colors.error} />
       </AnimatedButton>
     </Animated.View>;

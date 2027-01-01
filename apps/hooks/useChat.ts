@@ -36,6 +36,10 @@ export const useChat = () => {
     }
   }, []);
 
+  // Show the empty screen. The server session is created with the first question,
+  // so unused conversations do not pile up in the history.
+  const clearSession = useCallback(() => setCurrentSession(null), []);
+
   const loadSession = useCallback(async (sessionId: number) => {
     setIsLoading(true);
     try {
@@ -55,7 +59,8 @@ export const useChat = () => {
       
       // Update current session with new messages
       setCurrentSession((prev) => {
-        if (!prev) return prev;
+        // The user may have opened another conversation while waiting.
+        if (!prev || prev.id !== sessionId) return prev;
         return {
           ...prev,
           messages: [...prev.messages, response.user_message, response.assistant_message],
@@ -102,6 +107,7 @@ export const useChat = () => {
     isSending,
     loadSessions,
     createNewSession,
+    clearSession,
     loadSession,
     sendMessage,
     deleteSession,
